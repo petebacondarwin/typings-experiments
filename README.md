@@ -87,9 +87,91 @@ The `client` package will fail with the type error.
 
 - **Align versions**: Ensure the consumer uses the same version of
   `@cloudflare/workers-types` as the library.
-- **Use ambient types in the library**: If the library references `KVNamespace` as an
-  ambient global (via `types` in `tsconfig.json`) rather than importing from the module,
-  the compiled `.d.ts` will emit a bare `KVNamespace` reference. Any ambient
-  `KVNamespace` in the consumer will satisfy it without structural comparison.
+- **Use ambient types in the library** (demonstrated on the `fix/use-ambient-types`
+  branch): See detailed explanation below.
 - **Re-export an opaque type**: Have the library re-export the `KVNamespace` type so
   consumers can import and use the exact same type.
+
+## Fix: Use Ambient Types in the Library
+
+The `fix/use-ambient-types` branch demonstrates this approach. The idea is to prevent
+the library's compiled `.d.ts` from referencing a specific module for `KVNamespace`.
+Instead, the library consumes `KVNamespace` as an ambient global, so its output emits a
+bare type name that any consumer-provided ambient declaration can satisfy.
+
+### What changed
+
+**1. Typings package provides an ambient entry point**
+
+`@cloudflare/workers-types` ships two files: `index.ts` (module exports with `export
+interface`) and `index.d.ts` (ambient declarations without `export`). To mirror this,
+the typings package now has both:
+
+- `index.ts` — module exports (`export interface KVNamespace { ... }`)
+- `index.d.ts` — ambient declarations (`interface KVNamespace { ... }`)
+
+The `types` field in `package.json` points to `index.d.ts`, which is what TypeScript
+resolves when the package is listed in `compilerOptions.types`.
+
+**2. Library uses ambient types instead of module imports**
+
+Before (broken):
+
+```ts
+// library/src/index.ts
+import type { KVNamespace } from "@typings-experiments/typings";
+
+export async function getValue(kv: KVNamespace, key: string): Promise<string | null> {
+  return kv.get(key, "text");
+}
+```
+
+After (fixed):
+
+```ts
+// library/src/index.ts — no import, KVNamespace is an ambient global
+export async function getValue(kv: KVNamespace, key: string): Promise<string | null> {
+  return kv.get(key, "text");
+}
+```
+
+```jsonc
+// library/tsconfig.json — ambient types injected via compilerOptions
+{
+  "compilerOptions": {
+    "types": ["@typings-experiments/typings"]
+  }
+}
+```
+
+### Why this works
+
+The compiled output changes from:
+
+```ts
+// BEFORE: library/dist/index.d.ts — locks in a module reference
+import type { KVNamespace } from "@typings-experiments/typings";
+export declare function getValue(kv: KVNamespace, key: string): Promise<string | null>;
+```
+
+to:
+
+```ts
+// AFTER: library/dist/index.d.ts — bare ambient reference
+export declare function getValue(kv: KVNamespace, key: string): Promise<string | null>;
+```
+
+With a bare `KVNamespace` reference, TypeScript resolves it against whatever ambient
+`KVNamespace` declaration exists in the consumer's compilation context. There is no
+module-scoped type to compare against, so TypeScript uses the consumer's own ambient
+declaration directly — no structural comparison of complex overloaded interfaces is
+needed. This means version differences in the overload sets (e.g., missing batch
+`get(key: Array<Key>, ...)` overloads) no longer cause type errors.
+
+### Trade-offs
+
+- The library no longer controls which version of `KVNamespace` it compiles against at
+  the consumer's site. If a consumer's ambient `KVNamespace` is missing methods the
+  library actually calls at runtime, TypeScript won't catch it.
+- The library's public API is less self-documenting — the `KVNamespace` type is implicit
+  rather than an explicit import that tools can follow.
