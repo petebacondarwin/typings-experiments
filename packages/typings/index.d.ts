@@ -1,10 +1,10 @@
-interface KVNamespaceListKey<Metadata, Key extends string = string> {
+export interface KVNamespaceListKey<Metadata, Key extends string = string> {
   name: Key;
   expiration?: number;
   metadata?: Metadata;
 }
 
-type KVNamespaceListResult<Metadata, Key extends string = string> =
+export type KVNamespaceListResult<Metadata, Key extends string = string> =
   | {
       list_complete: false;
       keys: KVNamespaceListKey<Metadata, Key>[];
@@ -17,7 +17,7 @@ type KVNamespaceListResult<Metadata, Key extends string = string> =
       cacheStatus: string | null;
     };
 
-interface KVNamespace<Key extends string = string> {
+export interface KVNamespace<Key extends string = string> {
   get(
     key: Key,
     options?: Partial<KVNamespaceGetOptions<undefined>>,
@@ -133,24 +133,24 @@ interface KVNamespace<Key extends string = string> {
   delete(key: Key): Promise<void>;
 }
 
-interface KVNamespaceListOptions {
+export interface KVNamespaceListOptions {
   limit?: number;
   prefix?: string | null;
   cursor?: string | null;
 }
 
-interface KVNamespaceGetOptions<Type> {
+export interface KVNamespaceGetOptions<Type> {
   type: Type;
   cacheTtl?: number;
 }
 
-interface KVNamespacePutOptions {
+export interface KVNamespacePutOptions {
   expiration?: number;
   expirationTtl?: number;
   metadata?: any | null;
 }
 
-interface KVNamespaceGetWithMetadataResult<Value, Metadata> {
+export interface KVNamespaceGetWithMetadataResult<Value, Metadata> {
   value: Value | null;
   metadata: Metadata | null;
   cacheStatus: string | null;
